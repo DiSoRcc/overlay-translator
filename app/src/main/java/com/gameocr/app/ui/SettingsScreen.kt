@@ -7003,7 +7003,7 @@ private fun TtsSettings(
             helpText = stringResource(R.string.settings_tts_enable_hint),
             onChange = onEnabledChange,
         )
-        if (!enabled) return@Column
+        if (enabled) {
         SwitchRow(
             label = stringResource(R.string.settings_tts_auto_read_translations),
             checked = autoReadTranslations,
@@ -7562,6 +7562,7 @@ private fun TtsSettings(
                     MaterialTheme.colorScheme.error
                 },
             )
+        }
         }
     }
 }
