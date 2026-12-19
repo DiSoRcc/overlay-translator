@@ -5020,9 +5020,8 @@ fun SettingsScreen(
                                     ttsMimoVoiceDesignMessage = context.getString(
                                         R.string.settings_tts_mimo_voice_description_required
                                     )
-                                    return@TtsSettings
-                                }
-                                val draftSettings = buildSnapshot()
+                                  } else {
+                                  val draftSettings = buildSnapshot()
                                 val outputLanguageTag = context.resources.configuration.locales[0]
                                     .toLanguageTag()
                                 ttsMimoVoiceDesignGenerating = true
@@ -5045,6 +5044,7 @@ fun SettingsScreen(
                                         ttsMimoVoiceDesignGenerating = false
                                     }
                                 }
+                                  }
                             },
                             mimoVoiceSampleUri = ttsMimoVoiceSampleUri,
                             onMimoVoiceSampleUriChange = { ttsMimoVoiceSampleUri = it },
