@@ -740,9 +740,9 @@ class CaptureService : Service() {
         settingsCollectJob = scope.launch {
             var lastEngine: com.gameocr.app.data.TranslatorEngine? = null
             settingsRepository.settings.collect { s ->
-            val autoReadEnabled = s.ttsEnabled && s.ttsAutoReadTranslations
-            if (lastAutoReadEnabled == true && !autoReadEnabled) clearAutoReadQueue(stopPlayback = true)
-            lastAutoReadEnabled = autoReadEnabled
+                val autoReadEnabled = s.ttsEnabled && s.ttsAutoReadTranslations
+                if (lastAutoReadEnabled == true && !autoReadEnabled) clearAutoReadQueue(stopPlayback = true)
+                lastAutoReadEnabled = autoReadEnabled
                 applyOverlayConfig(s, syncFloatingWindowLock = true)
                 // 端侧 LLM 引擎切走时主动释放权重：避免 500MB+ 模型常驻内存抢 Bitmap / OCR 模型空间。
                 val wasLocal = lastEngine?.name?.startsWith("LOCAL_") == true
