@@ -513,6 +513,8 @@ Los modelos se pueden reutilizar para cada idioma. Después de descargarlos, pod
     <string name="settings_niutrans_advanced">Avanzado</string>
     <string name="settings_tts_enable">Activar salida de texto a voz (TTS)</string>
     <string name="settings_tts_enable_hint">Muestra botones de altavoz después del texto original y traducido al traducir palabras seleccionadas. La voz solo comienza al tocar un botón de altavoz.</string>
+    <string name="settings_tts_auto_read_translations">Lectura automática de traducciones</string>
+    <string name="settings_tts_auto_read_translations_hint">Lee en voz alta cada nueva traducción a medida que aparece.</string>
     <string name="settings_tts_provider_label">Proveedor de TTS</string>
     <string name="settings_tts_group_on_device">En el dispositivo (motor del sistema, sin coste de API)</string>
     <string name="settings_tts_group_local">Local (servicio HTTP en PC/LAN)</string>

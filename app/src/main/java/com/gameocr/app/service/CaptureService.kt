@@ -213,6 +213,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -400,6 +401,11 @@ class CaptureService : Service() {
     private var loopJob: Job? = null
     private var settledPageExecutionJob: Job? = null
     private var translationRenderJob: Job? = null
+    private data class AutoReadTranslation(val text: String, val generation: Long)
+    private val autoReadTranslationChannel = Channel<AutoReadTranslation>(32)
+    private var autoReadTranslationJob: Job? = null
+    private var lastAutoReadEnabled: Boolean? = null
+    @Volatile private var autoReadTranslationGeneration = 0L
     private var ocrWarmupJob: Job? = null
     private var localLlmWarmupJob: Job? = null
     private var previousLoopFingerprint: LoopFrameFingerprint? = null
@@ -425,7 +431,58 @@ class CaptureService : Service() {
     private val loopCaptureFeedback = LoopCaptureFeedbackPolicy()
     private val captureSequence = AtomicLong(0L)
 
+    private fun clearAutoReadQueue(stopPlayback: Boolean) {
+        autoReadTranslationGeneration++
+        while (autoReadTranslationChannel.tryReceive().isSuccess) { }
+        if (stopPlayback) {
+            ttsEngine.stop()
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
+    private suspend fun enqueueAutoReadTranslations(
+        translations: List<Pair<Int, String>>,
+        settings: Settings,
+    ) {
+        if (!settings.ttsEnabled || !settings.ttsAutoReadTranslations) return
+
+        val generation = autoReadTranslationGeneration
+
+        if (autoReadTranslationJob?.isActive != true) {
+            autoReadTranslationJob = scope.launch {
+                for (item in autoReadTranslationChannel) {
+                    if (item.generation != autoReadTranslationGeneration) continue
+
+                    val currentSettings = runCatching {
+                        settingsRepository.get()
+                    }.getOrNull() ?: continue
+
+                    if (!currentSettings.ttsEnabled ||
+                        !currentSettings.ttsAutoReadTranslations
+                    ) continue
+
+                    runCatching {
+                        val playbackId = "auto-translation-${captureSequence.incrementAndGet()}"
+                        ttsEngine.speak(item.text, currentSettings, playbackId)
+                        ttsEngine.playbackState.first {
+                            it.phase == TtsPlaybackPhase.IDLE
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((_, text) in translations.sortedBy { it.first }) {
+            if (text.isNotBlank() &&
+                generation == autoReadTranslationGeneration
+            ) {
+                autoReadTranslationChannel.send(
+                    AutoReadTranslation(text, generation)
+                )
+            }
+        }
+    }
+
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -683,6 +740,9 @@ class CaptureService : Service() {
         settingsCollectJob = scope.launch {
             var lastEngine: com.gameocr.app.data.TranslatorEngine? = null
             settingsRepository.settings.collect { s ->
+            val autoReadEnabled = s.ttsEnabled && s.ttsAutoReadTranslations
+            if (lastAutoReadEnabled == true && !autoReadEnabled) clearAutoReadQueue(stopPlayback = true)
+            lastAutoReadEnabled = autoReadEnabled
                 applyOverlayConfig(s, syncFloatingWindowLock = true)
                 // 端侧 LLM 引擎切走时主动释放权重：避免 500MB+ 模型常驻内存抢 Bitmap / OCR 模型空间。
                 val wasLocal = lastEngine?.name?.startsWith("LOCAL_") == true
@@ -2091,6 +2151,7 @@ class CaptureService : Service() {
     private fun toggleLoopMode() {
         if (loopMode) {
             loopMode = false
+            clearAutoReadQueue(stopPlayback = true)
             loopJob?.cancel()
             loopJob = null
             settledPageExecutionJob?.cancel()
@@ -4775,6 +4836,7 @@ class CaptureService : Service() {
         val translationUnits = pagePlan.units
         val successfulMaskBlockIndices = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
         val translatedMaskBlockTexts = java.util.concurrent.ConcurrentHashMap<Int, String>()
+        val freshTranslationsForSpeech = java.util.concurrent.ConcurrentHashMap<Int, String>()
         fun recordTranslatedUnit(
             unit: PageTranslationUnit,
             translatedText: String,
@@ -4842,6 +4904,9 @@ class CaptureService : Service() {
             onAccepted = { _, unit, translatedText ->
                 successfulMaskBlockIndices.add(unit.blockIndex)
                 recordTranslatedUnit(unit, translatedText)
+                },
+            onFreshAccepted = { index, _, translatedText ->
+                freshTranslationsForSpeech[index] = translatedText
             },
             onFinished = { completed ->
                 // Final patches replace the prepared ones, so preparation must land first.
@@ -4860,6 +4925,12 @@ class CaptureService : Service() {
                     completed = completed,
                     diagId = diagId,
                 )
+                if (completed) {
+                    enqueueAutoReadTranslations(
+                        freshTranslationsForSpeech.entries.map { it.key to it.value },
+                        settings,
+                    )
+                }
             },
         )
     }
@@ -4878,6 +4949,7 @@ class CaptureService : Service() {
         ) -> Unit,
         publishFailure: suspend (List<Int>, Throwable) -> Unit,
         onAccepted: (Int, PageTranslationUnit, String) -> Unit = { _, _, _ -> },
+    onFreshAccepted: (Int, PageTranslationUnit, String) -> Unit = { _, _, _ -> },
         onFinished: suspend (Boolean) -> Unit = {},
     ) {
         val translationUnits = pagePlan.units
@@ -4926,6 +4998,7 @@ class CaptureService : Service() {
                             if (!failed) {
                                 successfulUnitTranslations[index] = normalizedText
                                 onAccepted(index, unit, normalizedText)
+                                onFreshAccepted(index, unit, normalizedText)
                             }
                         },
                         publishFailure = { failedPendingIndexes, error ->
@@ -4947,6 +5020,7 @@ class CaptureService : Service() {
                         val normalizedText = normalizeOutput(text)
                         successfulUnitTranslations[index] = normalizedText
                         onAccepted(index, unit, normalizedText)
+                                onFreshAccepted(index, unit, normalizedText)
                     }
                 }
                 ensureCurrentTranslationBatch(diagId)
@@ -6175,6 +6249,7 @@ class CaptureService : Service() {
         cancelInputTranslation(silent = true)
         loopMode = false
         loopJob?.cancel()
+        clearAutoReadQueue(stopPlayback = true)
         loopJob = null
         settledPageExecutionJob?.cancel()
         settledPageExecutionJob = null

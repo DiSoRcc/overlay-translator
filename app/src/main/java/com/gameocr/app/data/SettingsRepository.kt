@@ -101,6 +101,7 @@ class SettingsRepository internal constructor(
         val RetryFailedTranslation = booleanPreferencesKey("retry_failed_translation")
         val LegacyRetryEmptyTranslation = booleanPreferencesKey("retry_empty_translation")
         val TtsEnabled = booleanPreferencesKey("tts_enabled")
+        val TtsAutoReadTranslations = booleanPreferencesKey("tts_auto_read_translations")
         val TtsProvider = stringPreferencesKey("tts_provider")
         val TtsVoice = stringPreferencesKey("tts_voice")
         val TtsEmotion = stringPreferencesKey("tts_emotion")
@@ -927,6 +928,7 @@ class SettingsRepository internal constructor(
             prefs[Keys.RetryFailedTranslation] = next.retryFailedTranslation
             prefs.remove(Keys.LegacyRetryEmptyTranslation)
             prefs[Keys.TtsEnabled] = next.ttsEnabled
+        prefs[Keys.TtsAutoReadTranslations] = next.ttsAutoReadTranslations
             prefs[Keys.TtsProvider] = next.ttsProvider.name
             prefs[Keys.TtsVoice] = next.ttsVoice
             prefs[Keys.TtsEmotion] = next.ttsEmotion
@@ -1275,6 +1277,7 @@ class SettingsRepository internal constructor(
                 ?: this[Keys.LegacyRetryEmptyTranslation]
                 ?: default.retryFailedTranslation,
             ttsEnabled = this[Keys.TtsEnabled] ?: default.ttsEnabled,
+            ttsAutoReadTranslations = this[Keys.TtsAutoReadTranslations] ?: default.ttsAutoReadTranslations,
             ttsProvider = parseTtsProvider(this[Keys.TtsProvider].orEmpty(), default.ttsProvider),
             ttsVoice = this[Keys.TtsVoice] ?: default.ttsVoice,
             ttsEmotion = this[Keys.TtsEmotion] ?: default.ttsEmotion,

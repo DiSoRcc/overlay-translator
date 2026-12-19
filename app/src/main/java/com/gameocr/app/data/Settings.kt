@@ -87,6 +87,7 @@ data class Settings(
     @JsonNames("retryEmptyTranslation")
     val retryFailedTranslation: Boolean = false,
     val ttsEnabled: Boolean = false,
+    val ttsAutoReadTranslations: Boolean = false,
     val ttsProvider: TtsProvider = TtsProvider.SYSTEM,
     val ttsVoice: String = "",
     val ttsEmotion: String = "",

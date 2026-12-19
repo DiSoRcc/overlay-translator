@@ -615,6 +615,7 @@ fun SettingsScreen(
     var streaming by remember { mutableStateOf(true) }
     var retryFailedTranslation by remember { mutableStateOf(false) }
     var ttsEnabled by remember { mutableStateOf(false) }
+    var ttsAutoReadTranslations by remember { mutableStateOf(false) }
     var ttsProvider by remember { mutableStateOf(TtsProvider.SYSTEM) }
     var ttsVoice by remember { mutableStateOf("") }
     var systemTtsVoices by remember { mutableStateOf<List<SystemTtsVoiceOption>>(emptyList()) }
@@ -1509,6 +1510,7 @@ fun SettingsScreen(
         streamingTranslate = streaming,
         retryFailedTranslation = retryFailedTranslation,
         ttsEnabled = ttsEnabled,
+        ttsAutoReadTranslations = ttsAutoReadTranslations,
         ttsProvider = ttsProvider,
         ttsVoice = ttsVoice,
         ttsEmotion = ttsEmotion,
@@ -1768,6 +1770,7 @@ fun SettingsScreen(
             streaming = streaming,
             retryFailedTranslation = retryFailedTranslation,
             ttsEnabled = ttsEnabled,
+        ttsAutoReadTranslations = ttsAutoReadTranslations,
             ttsProvider = ttsProvider,
             ttsVoice = ttsVoice,
             ttsEmotion = ttsEmotion,
@@ -4780,6 +4783,8 @@ fun SettingsScreen(
                         TtsSettings(
                             enabled = ttsEnabled,
                             onEnabledChange = { ttsEnabled = it },
+                autoReadTranslations = ttsAutoReadTranslations,
+                onAutoReadTranslationsChange = { ttsAutoReadTranslations = it },
                             provider = ttsProvider,
                             onProviderChange = { nextProvider ->
                                 if (shouldResetTtsTestFeedback(ttsProvider, nextProvider)) {
@@ -6900,6 +6905,8 @@ private fun ttsProviderLabelRes(provider: TtsProvider): Int = when (provider) {
 private fun TtsSettings(
     enabled: Boolean,
     onEnabledChange: (Boolean) -> Unit,
+    autoReadTranslations: Boolean,
+    onAutoReadTranslationsChange: (Boolean) -> Unit,
     provider: TtsProvider,
     onProviderChange: (TtsProvider) -> Unit,
     voice: String,
@@ -6997,6 +7004,12 @@ private fun TtsSettings(
             onChange = onEnabledChange,
         )
         if (!enabled) return@Column
+        SwitchRow(
+            label = stringResource(R.string.settings_tts_auto_read_translations),
+            checked = autoReadTranslations,
+            helpText = stringResource(R.string.settings_tts_auto_read_translations_hint),
+            onChange = onAutoReadTranslationsChange,
+        )
         val context = LocalContext.current
         val mimoVoiceSampleLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocument()
